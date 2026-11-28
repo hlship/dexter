@@ -279,7 +279,8 @@ function cancelPendingFlip() {
     anim.cancel();
   }
   activeAnimations = [];
-  // Clear any lingering inline transform/opacity from applyFlipOffsets
+  removeFlipLayer();
+  // Clear any lingering inline styles from applyFlipOffsets
   document.querySelectorAll('[id^="box-"]').forEach((el) => {
     el.style.transform = "";
     el.style.opacity = "";
@@ -314,16 +315,92 @@ function computeFlipOffsets(oldPositions, viewRect) {
   return offsets;
 }
 
-// Apply FLIP offsets as inline styles so boxes visually stay at their
-// old positions. This must run synchronously before the browser paints
-// to prevent a flash of the final layout.
-function applyFlipOffsets(offsets) {
+// Boxes that move are animated as copies in an overlay layer above the columns.
+// The side columns are scrollers, which clip their contents, so a real box
+// sliding between columns (say, from the center into a side column) would be
+// clipped by the scroller until it arrived. The copies are only clipped by the
+// dep-viewer itself; the real boxes are invisible until the animation is done.
+//
+// The server can send another render within milliseconds of the first, and
+// Datastar morphs the page to match it. A morph removes any node that isn't in
+// the server's markup (data-ignore-morph doesn't protect such nodes from being
+// removed), and resets attributes that aren't in it either. So the layer is a
+// child of <body>, outside the morphed #hyper-app, positioned over the
+// dep-viewer (and clipped to it). The real boxes are hidden by a CSS rule inside
+// the layer (body:has(> .flip-layer)) rather than by inline styles, so the rule
+// goes away with the layer. opacity (not visibility) is used so a box can still
+// be clicked, for quick consecutive navigation.
+let flipLayer = null;
+
+function removeFlipLayer() {
+  if (flipLayer) {
+    flipLayer.remove();
+    flipLayer = null;
+  }
+}
+
+// A copy of a box for the overlay layer. All data-* attributes are removed so
+// Datastar doesn't wire up (or re-process) the copy; ids are removed so box ids
+// stay unique.
+function cloneBoxForFlip(el) {
+  const clone = el.cloneNode(true);
+  for (const node of [clone, ...clone.querySelectorAll("*")]) {
+    node.removeAttribute("id");
+    for (const name of node.getAttributeNames()) {
+      if (name.startsWith("data-")) node.removeAttribute(name);
+    }
+  }
+  return clone;
+}
+
+// Apply FLIP offsets so boxes visually stay at their old positions. This must
+// run synchronously before the browser paints to prevent a flash of the final
+// layout. Moved boxes are hidden and replaced by copies, in the overlay layer,
+// translated back to their old positions; new boxes start transparent.
+function applyFlipOffsets(offsets, container) {
+  removeFlipLayer();
+
+  const containerRect = container.getBoundingClientRect();
+  const layer = document.createElement("div");
+  layer.className = "flip-layer";
+  layer.style.cssText =
+    `position:fixed;left:${containerRect.left}px;top:${containerRect.top}px;` +
+    `width:${containerRect.width}px;height:${containerRect.height}px;` +
+    "overflow:hidden;pointer-events:none;z-index:10";
+
+  const hideRealBoxes = document.createElement("style");
+  hideRealBoxes.textContent =
+    'body:has(> .flip-layer) #dep-viewer [id^="box-"] { opacity: 0; }';
+  layer.appendChild(hideRealBoxes);
+
+  let copies = 0;
+
   for (const [, entry] of offsets) {
     if (entry.isNew) {
       entry.el.style.opacity = "0";
-    } else {
-      entry.el.style.transform = `translate(${entry.dx}px, ${entry.dy}px)`;
+      continue;
     }
+
+    const rect = entry.el.getBoundingClientRect();
+    const clone = cloneBoxForFlip(entry.el);
+    // Positioned at the box's final location, relative to the layer
+    clone.style.position = "absolute";
+    clone.style.margin = "0";
+    clone.style.boxSizing = "border-box";
+    clone.style.width = `${rect.width}px`;
+    clone.style.height = `${rect.height}px`;
+    clone.style.left = `${rect.left - containerRect.left}px`;
+    clone.style.top = `${rect.top - containerRect.top}px`;
+    clone.style.transform = `translate(${entry.dx}px, ${entry.dy}px)`;
+    layer.appendChild(clone);
+
+    entry.clone = clone;
+    copies++;
+  }
+
+  if (copies > 0) {
+    document.body.appendChild(layer);
+    flipLayer = layer;
   }
 }
 
@@ -341,12 +418,12 @@ function animateBoxes(offsets) {
           { duration: FLIP_DURATION, easing: FLIP_EASING }
         )
       );
-    } else {
-      // Animation takes precedence over the inline transform while active.
-      // Clear inline style so it doesn't interfere after animation finishes.
-      entry.el.style.transform = "";
+    } else if (entry.clone) {
+      // The copy slides from the old position to the box's final position
+      // (where the real, hidden box is).
+      entry.clone.style.transform = "";
       anims.push(
-        entry.el.animate(
+        entry.clone.animate(
           [{ transform: `translate(${entry.dx}px, ${entry.dy}px)` }, { transform: "translate(0, 0)" }],
           { duration: FLIP_DURATION, easing: FLIP_EASING }
         )
@@ -354,6 +431,12 @@ function animateBoxes(offsets) {
     }
   }
   return anims;
+}
+
+// Ends the box animation: removes the copies (and with them the rule hiding the
+// real boxes).
+function finishFlip() {
+  removeFlipLayer();
 }
 
 // --- Scrollbar width ---
@@ -469,7 +552,7 @@ attribute({
       // (before the browser paints) so boxes visually stay at their old
       // positions. This prevents a flash of the final layout.
       const flipOffsets = computeFlipOffsets(oldPositions, el.getBoundingClientRect());
-      applyFlipOffsets(flipOffsets);
+      applyFlipOffsets(flipOffsets, el);
 
       // Create an AbortController for this sequence. Its signal is passed
       // to addEventListener (auto-removes listeners on abort) and checked
@@ -508,6 +591,7 @@ attribute({
         if (signal.aborted) return;
         sequenceAbort = null;
         activeAnimations = [];
+        finishFlip();
 
         // --- Step 3: Draw arrows at final positions with latest data ---
         drawArrowsIfIdle();
