@@ -290,25 +290,38 @@
   (= :exact (layout/version-match requested-version resolved-version)))
 
 (defn- connections->json
-  "Converts layout connection data to JSON for client-side arrow rendering.
+  "Converts layout connection data to the JSON value of the `data-draw-arrows`
+  attribute, for client-side arrow rendering:
+
+      {\"tab\": id, \"selected\": box-id, \"connections\": [...]}
+
   Each connection includes from/to element IDs, version info, and connection type.
   Bypass connections also include the center box ID for routing around it.
+
+  The client does its work (redrawing arrows, animating boxes, restoring scroll
+  positions) only when Datastar applies the attribute, which it does only when the
+  attribute's *value* changes. Two views can have identical connections (say, two
+  artifacts that depend only on each other) but different layouts, so the value also
+  carries the active tab and the selected box, which change with every navigation.
 
   Exact connections are sorted first so they render behind non-exact arrows.
   Fading is handled entirely client-side via a CSS class on the dep-viewer
   container driven by a Datastar signal."
-  [connections center-id]
+  [connections center-id tab-id]
   (let [sorted (sort-by #(if (exact-connection? %) 0 1) connections)]
     (json/generate-string
-     (mapv (fn [{:keys [from-id to-id requested-version resolved-version connection-type]}]
-             (cond-> {:fromId from-id
-                      :toId to-id
-                      :requestedVersion requested-version
-                      :resolvedVersion resolved-version
-                      :type (name connection-type)
-                      :matchType (name (layout/version-match requested-version resolved-version))}
-               (= :bypass connection-type) (assoc :centerId center-id)))
-           sorted))))
+     {:tab tab-id
+      :selected center-id
+      :connections
+      (mapv (fn [{:keys [from-id to-id requested-version resolved-version connection-type]}]
+              (cond-> {:fromId from-id
+                       :toId to-id
+                       :requestedVersion requested-version
+                       :resolvedVersion resolved-version
+                       :type (name connection-type)
+                       :matchType (name (layout/version-match requested-version resolved-version))}
+                (= :bypass connection-type) (assoc :centerId center-id)))
+            sorted)})))
 
 ;; --- Footer ---
 
@@ -848,7 +861,8 @@
                          " padding-right: calc(var(--sbw, 0px) + " scrollbar-clearance "px)")
              :data-class "{'fade-exact': $fadeExactConnections}"
              :data-draw-arrows (connections->json (:connections layout-data)
-                                                  (:id (:selected-box layout-data)))}
+                                                  (:id (:selected-box layout-data))
+                                                  (:active-tab state))}
        ;; Empty SVG container — client-side JS populates arrow paths
        [:svg {:id "arrow-overlay"
               :class "absolute inset-0 pointer-events-none"
