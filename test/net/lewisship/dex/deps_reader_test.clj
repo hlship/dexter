@@ -1,7 +1,9 @@
 (ns net.lewisship.dex.deps-reader-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [babashka.fs :as fs]
+            [clojure.test :refer [deftest is testing]]
             [net.lewisship.dex.deps :as deps]
-            [net.lewisship.dex.deps-reader :as deps-reader]))
+            [net.lewisship.dex.deps-reader :as deps-reader]
+            [net.lewisship.dex.layout :as layout]))
 
 ;; All tests use a stable copy of deps.edn at test-resources/dex/test-deps.edn
 ;; so that changes to the project's deps.edn don't break these tests.
@@ -109,3 +111,54 @@
              (:size (deps/artifact-info db 'ROOT))))
       (is (>= (deps/footprint db 'org.clojure/clojure)
               (:size (deps/artifact-info db 'org.clojure/clojure)))))))
+
+(defn- with-local-root-project
+  "Creates a project whose deps.edn depends on a sibling project via :local/root, calls
+  (f project-deps-edn lib-dir), and deletes everything afterward."
+  [f]
+  (let [root        (fs/create-temp-dir {:prefix "dex-local-root-"})
+        project-dir (fs/file root "project")
+        lib-dir     (fs/file root "components" "widgets")]
+    (try
+      (fs/create-dirs project-dir)
+      (fs/create-dirs lib-dir)
+      (spit (str (fs/file lib-dir "deps.edn")) "{}")
+      (spit (str (fs/file project-dir "deps.edn"))
+            (pr-str {:deps {'demo/widgets {:local/root "../components/widgets"}}}))
+      (f (fs/file project-dir "deps.edn") lib-dir)
+      (finally
+        (fs/delete-tree root)))))
+
+(deftest local-root-versions-are-paths-relative-to-the-project
+  (with-local-root-project
+    (fn [deps-edn _lib-dir]
+      (let [data (deps-reader/read-deps deps-edn nil)]
+        (testing "the resolved artifact's version is the relative path"
+          (is (= "../components/widgets" (:version (get data 'demo/widgets)))))
+        (testing "the requested version, on the dependant's edge, is the same string"
+          (is (= "../components/widgets"
+                 (get-in data ['ROOT :deps 'demo/widgets :version]))))
+        (testing "so the connection is an exact match"
+          (is (= :exact (layout/version-match
+                         (get-in data ['ROOT :deps 'demo/widgets :version])
+                         (:version (get data 'demo/widgets))))))))))
+
+(deftest local-root-uses-absolute-path-when-shorter
+  (testing "a local root with a short absolute path, far from a deeply nested project"
+    (let [root        (fs/create-temp-dir {:prefix "dex-local-root-"})
+          project-dir (fs/file root "a" "b" "c" "d" "e" "f" "g" "h" "project")
+          ;; Directly under /tmp, so its absolute path is short; climbing out of the
+          ;; project directory to reach it takes many more characters.
+          lib-dir     (fs/create-temp-dir {:path "/tmp" :prefix "dex-lib-"})]
+      (try
+        (fs/create-dirs project-dir)
+        (spit (str (fs/file lib-dir "deps.edn")) "{}")
+        (spit (str (fs/file project-dir "deps.edn"))
+              (pr-str {:deps {'demo/far {:local/root (str lib-dir)}}}))
+        (let [version (:version (get (deps-reader/read-deps (fs/file project-dir "deps.edn") nil)
+                                     'demo/far))]
+          (is (fs/absolute? version) "the absolute path is shorter, so it is used")
+          (is (= (str (fs/canonicalize lib-dir)) version)))
+        (finally
+          (fs/delete-tree root)
+          (fs/delete-tree lib-dir))))))

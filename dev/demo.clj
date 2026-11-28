@@ -5,7 +5,6 @@
             [clj-reload.core :refer [reload]]
             [net.lewisship.dex.deps :as deps]
             [net.lewisship.dex.deps-reader :as deps-reader]
-            [net.lewisship.dex.lein-reader :as lein-reader]
             [net.lewisship.dex.maven-reader :as maven-reader]
             [net.lewisship.dex.service :as service]))
 
@@ -33,8 +32,12 @@
   (reset! *dependency-data
           (deps-reader/read-deps (fs/file "deps.edn") {:aliases ["dev" "test"]}))
 
+  ;; A Polylith project: many :local/root dependencies, whose "versions" are paths
+  ;; (https://github.com/seancorfield/usermanager-example, on the polylith branch,
+  ;; cloned to ~/workspaces/github)
   (reset! *dependency-data
-          (lein-reader/read-deps (fs/file "../../nubank/balatro/project.clj") nil))
+          (deps-reader/read-deps
+           (fs/file "../../github/usermanager-example/projects/usermanager/deps.edn") nil))
 
   (reset! *dependency-data
           (maven-reader/read-deps (fs/file "../spring-petclinic/pom.xml") nil))

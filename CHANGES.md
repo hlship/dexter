@@ -1,5 +1,10 @@
 # 0.1 -- UNRELEASED
 
+- Dependencies on a local project (`:local/root`) show their path relative to the project
+  directory (such as `../../components/api`) in place of a version, instead of the absolute
+  path, and a long version or path is clipped to the artifact box (the full text is in a
+  tooltip, and wraps in the properties panel) instead of overflowing it (#20)
+
 # 0.1-beta-3 -- 27 Nov 2026
 
 - The dependants and dependencies columns now scroll natively instead of one artifact

@@ -216,7 +216,9 @@
    [:div {:class (str "pl-4 py-2 "
                       (if (or version-color leaf?) "pr-4" "pr-6"))}
     [:div {:class "font-semibold text-sm text-slate-800 truncate" :title name} name]
-    [:div {:class "text-xs text-slate-500"} version]
+    ;; The "version" of a local dependency is a path, which may be long: clip it
+    ;; to the box (the full text is in the tooltip), as for the name.
+    [:div {:class "text-xs text-slate-500 truncate" :title version} version]
     (when-let [bar (render-size-bar box)]
       [:div {:class "mt-1.5"} bar])]])
 
@@ -533,7 +535,7 @@
       [:div
        [:div {:class "text-xs font-medium text-slate-400 uppercase tracking-wide mb-1"}
         "Version"]
-       [:div {:class "text-sm text-slate-800 font-mono"} version]]
+       [:div {:class "text-sm text-slate-800 font-mono break-all"} version]]
       ;; Size: the artifact's own size and its footprint (with all transitive
       ;; dependencies). Falls back to the JAR size from the local Maven repo
       ;; when the dependency data carries no sizes.
