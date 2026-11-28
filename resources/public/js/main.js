@@ -502,7 +502,7 @@ function onColumnScroll(e) {
 
 document.addEventListener("scroll", onColumnScroll, { capture: true, passive: true });
 
-// Datastar attribute plugin: data-draw-arrows="<connections-json>"
+// Datastar attribute plugin: data-draw-arrows="<json: {tab, selected, connections}>"
 // Called by Datastar after each DOM morph. Orchestrates:
 // 1. Arrow fade-out (waits for transitionend)
 // 2. FLIP animation of boxes (waits for all Animation.finished promises)
@@ -512,9 +512,13 @@ attribute({
   keyReq: "denied",
   valReq: "must",
   apply: ({ el, value }) => {
+    // The value is {tab, selected, connections}. Only `connections` is used here;
+    // `tab` and `selected` exist so that the value changes, and so this callback
+    // runs, with every navigation, even between views whose connections are
+    // identical (Datastar applies an attribute only when its value changes).
     let connections;
     try {
-      connections = JSON.parse(value);
+      connections = JSON.parse(value).connections;
     } catch (e) {
       console.warn("draw-arrows: invalid JSON:", e);
       return () => {};

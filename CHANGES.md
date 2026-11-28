@@ -1,5 +1,8 @@
 # 0.1 -- UNRELEASED
 
+- Fixed arrows not being redrawn (and boxes not animating) when navigating between views
+  whose connections are identical, such as a project with a single dependency (#25)
+
 - Dependencies on a local project (`:local/root`) show their path relative to the project
   directory (such as `../../components/api`) in place of a version, instead of the absolute
   path, and a long version or path is clipped to the artifact box (the full text is in a
