@@ -34,7 +34,7 @@ Interactive browser-based tool for exploring JVM dependency graphs. Resolves dep
 ```clojure
 {artifact-key -> {:version string, :label string?, :size bytes?, :deps {artifact-key -> {:version string}}}}
 ```
-Special key `'ROOT` represents the project itself. `:size` is the artifact's size on disk in bytes (readers add it when known): from the tools.deps basis classpath for `deps.edn`/`bb.edn`, from the JAR in `~/.m2` for Leiningen and Maven. For `ROOT` it is the total size of the project's own classpath directories.
+Special key `'ROOT` represents the project itself. For a `:local/root` dependency (e.g. in a Polylith project), `:version` is its path, relative to the project directory when that is shorter than the absolute path (`deps-reader/display-path`), so box version lines can be long; `render-box` truncates them with the full text as a tooltip. `:size` is the artifact's size on disk in bytes (readers add it when known): from the tools.deps basis classpath for `deps.edn`/`bb.edn`, from the JAR in `~/.m2` for Leiningen and Maven. For `ROOT` it is the total size of the project's own classpath directories.
 
 **Database** (output of `deps/build-db`):
 ```clojure
