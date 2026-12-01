@@ -1,4 +1,8 @@
-# 0.1 -- UNRELEASED
+# 0.1-beta-4 -- 1 Dec 2026
+
+- The `dexter` startup scripts check the Java version: JDK 21 or newer is required (because of
+  Hyper's use of virtual threads); on JDK 19 or 20 `--enable-preview` is added automatically, and
+  older JDKs abort with a clear message (#29)
 
 - Fixed arrows not being redrawn (and boxes not animating) when navigating between views
   whose connections are identical, such as a project with a single dependency (#25)
