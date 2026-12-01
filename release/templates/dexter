@@ -18,6 +18,33 @@ if [ ! -f "$UBER_JAR" ]; then
   exit 1
 fi
 
-exec java --enable-native-access=ALL-UNNAMED \
+if ! command -v java >/dev/null 2>&1; then
+  echo "Error: java not found; Dexter requires JDK 19 or newer (21+ recommended)" >&2
+  exit 1
+fi
+
+# First line looks like: openjdk version "21.0.2" 2024-01-16  (or "1.8.0_392" for Java 8)
+JAVA_VERSION_LINE="$(java -version 2>&1 | head -n 1)"
+JAVA_VERSION="$(echo "$JAVA_VERSION_LINE" | sed -E 's/^[^"]*"([^"]+)".*/\1/')"
+JAVA_MAJOR="${JAVA_VERSION%%[.+-]*}"
+if [ "$JAVA_MAJOR" = "1" ]; then
+  JAVA_MAJOR="$(echo "$JAVA_VERSION" | cut -d. -f2)"
+fi
+
+if ! [[ "$JAVA_MAJOR" =~ ^[0-9]+$ ]]; then
+  echo "Warning: unable to determine Java version from: $JAVA_VERSION_LINE" >&2
+  JAVA_MAJOR=21
+fi
+
+JAVA_OPTS=()
+if [ "$JAVA_MAJOR" -lt 19 ]; then
+  echo "Error: Dexter requires JDK 21 or newer (19 or 20 with preview features); found Java $JAVA_MAJOR" >&2
+  exit 1
+elif [ "$JAVA_MAJOR" -lt 21 ]; then
+  # Virtual threads (used by hyper) are a preview feature in 19 and 20
+  JAVA_OPTS+=(--enable-preview)
+fi
+
+exec java ${JAVA_OPTS[@]+"${JAVA_OPTS[@]}"} --enable-native-access=ALL-UNNAMED \
   --class-path "$UBER_JAR" \
   clojure.main -m net.lewisship.dex.main "$@"
