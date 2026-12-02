@@ -1,4 +1,4 @@
-# 0.1 -- UNRELEASED
+# 0.1-beta-5 -- 2 Dec 2026
 
 - Gradle projects (`build.gradle` / `build.gradle.kts`) are supported, by running the project's
   Gradle wrapper (or `gradle` on the `PATH`, if there is no wrapper) with an init script that
