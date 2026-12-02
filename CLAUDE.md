@@ -23,6 +23,7 @@ Interactive browser-based tool for exploring JVM dependency graphs. Resolves dep
 | `dex.deps-reader` | Reads `deps.edn` via `tools.deps`, walks trace tree to produce flat artifact map; `read-bb-deps` reads Babashka `bb.edn` the same way (no aliases) |
 | `dex.lein-reader` | Reads `project.clj` via leiningen-core APIs, resolves per-artifact deps via Aether |
 | `dex.maven-reader` | Reads `pom.xml` by running `mvn dependency:tree` as a subprocess and parsing the text tree output |
+| `dex.gradle-reader` | Reads a Gradle project by running its `gradlew` (found in the project dir or an ancestor) with `resources/dex/gradle-init.gradle`, which writes the resolved `runtimeClasspath` graph (requested versions, project deps, file sizes) as EDN; `-a` names a different configuration |
 | `dex.layout` | Computes three-column layout (every box; the side columns scroll natively), connection graph, version match colors, box annotations |
 | `dex.views` | Hiccup rendering — toolbar, columns, boxes, search, arrow connection JSON |
 | `dex.service` | HTTP lifecycle — routes, Hyper handler, `start!`/`stop!`; db passed as option, seeded into Hyper app-state |

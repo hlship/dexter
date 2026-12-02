@@ -1,0 +1,107 @@
+// Init script injected by Dexter (via `gradlew --init-script`) to dump the resolved dependency graph
+// of one configuration as EDN.  Registers a `dexterDependencies` task in every project.
+//
+// Project properties (set with -P):
+//   dexter.out            path of the EDN file to write
+//   dexter.configuration  configuration to resolve (default: runtimeClasspath)
+//
+// Output:
+//   {:root "g:n:v"
+//    :components {"g:n:v" {:group "g" :name "n" :version "v"
+//                          :project-dir "/path"        ; only for project dependencies
+//                          :size bytes                 ; only for external modules whose files are known
+//                          :deps [{:id "g:n:v" :requested "version"} ...]}}}
+//
+// Must be run with the configuration cache disabled: the task reads project state when it executes.
+
+import org.gradle.api.GradleException
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ModuleComponentSelector
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+
+// Only the project in the directory Gradle was launched in (-p) gets the task, so that `gradlew -p <dir> dexterDependencies`
+// writes exactly one file, even if that project has subprojects of its own.
+allprojects { p ->
+    if (p.projectDir != gradle.startParameter.currentDir) {
+        return
+    }
+    p.tasks.register("dexterDependencies") {
+        doLast {
+            def confName = p.findProperty("dexter.configuration") ?: "runtimeClasspath"
+            def outFile = p.findProperty("dexter.out")
+            if (outFile == null) {
+                throw new GradleException("dexter.out property is required")
+            }
+            def conf = p.configurations.findByName(confName.toString())
+            if (conf == null || !conf.canBeResolved) {
+                throw new GradleException("Project ${p.path} has no resolvable configuration named '${confName}'")
+            }
+
+            def str = { s -> '"' + s.toString().replace('\\', '\\\\').replace('"', '\\"') + '"' }
+            def idOf = { c ->
+                def m = c.moduleVersion
+                "${m.group}:${m.name}:${m.version}".toString()
+            }
+
+            // Sizes of the files (typically one JAR) for each external module
+            def sizes = [:]
+            conf.incoming.artifactView { it.lenient(true) }.artifacts.artifacts.each { a ->
+                def cid = a.id.componentIdentifier
+                if (cid instanceof ModuleComponentIdentifier) {
+                    def key = "${cid.group}:${cid.module}:${cid.version}".toString()
+                    sizes[key] = (sizes[key] ?: 0L) + a.file.length()
+                }
+            }
+
+            def rootComponent = conf.incoming.resolutionResult.root
+            def components = new LinkedHashMap()
+            def pending = [rootComponent]
+            while (!pending.isEmpty()) {
+                def c = pending.remove(pending.size() - 1)
+                def id = idOf(c)
+                if (components.containsKey(id)) {
+                    continue
+                }
+                def deps = new LinkedHashMap()
+                c.dependencies.each { d ->
+                    if (d instanceof ResolvedDependencyResult && !d.constraint) {
+                        def selected = d.selected
+                        def requested = null
+                        def sel = d.requested
+                        if (sel instanceof ModuleComponentSelector) {
+                            def vc = sel.versionConstraint
+                            requested = [vc.requiredVersion, vc.strictVersion, vc.preferredVersion].find { it }
+                        }
+                        deps[idOf(selected)] = requested ?: selected.moduleVersion.version
+                        pending.add(selected)
+                    }
+                }
+                components[id] = [component: c, deps: deps]
+            }
+
+            def sb = new StringBuilder()
+            sb << "{:root " << str(idOf(rootComponent)) << "\n :components {\n"
+            components.each { id, info ->
+                def c = info.component
+                def m = c.moduleVersion
+                sb << "  " << str(id) << " {:group " << str(m.group) << " :name " << str(m.name) << " :version " << str(m.version)
+                def cid = c.id
+                if (cid instanceof ProjectComponentIdentifier) {
+                    def other = p.rootProject.findProject(cid.projectPath)
+                    if (other != null) {
+                        sb << " :project-dir " << str(other.projectDir.absolutePath)
+                    }
+                }
+                if (sizes.containsKey(id)) {
+                    sb << " :size " << sizes[id]
+                }
+                sb << "\n   :deps ["
+                sb << info.deps.collect { depId, req -> "{:id ${str(depId)} :requested ${str(req)}}" }.join(" ")
+                sb << "]}\n"
+            }
+            sb << "}}\n"
+            new File(outFile.toString()).text = sb.toString()
+        }
+    }
+}

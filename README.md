@@ -27,7 +27,12 @@ Mousing over a dependency arrow expands it and, for non-exact matches, displays 
 | **Babashka** (`bb.edn`) | ✅ Supported |
 | **Leiningen** (`project.clj`) | ✅ Supported |
 | **Maven** (`pom.xml`) | ✅ Supported |
-| **Gradle** (`build.gradle`) | 🔜 Planned |
+| **Gradle** (`build.gradle`, `build.gradle.kts`) | ✅ Supported (requires the Gradle wrapper, `gradlew`) |
+
+For Gradle, Dexter runs the project's Gradle wrapper (found in the project directory or any parent directory, so a
+subproject of a multi-project build can be explored from its own directory) with an init script that
+dumps the resolved `runtimeClasspath`. Use `-a` to name a different configuration, such as `testRuntimeClasspath`.
+The JDK running Gradle must be one that the project's version of Gradle supports.
 
 ## Installation
 
@@ -86,6 +91,9 @@ dexter -f /path/to/project.clj -a dev -a test
 
 # Maven project with a specific profile
 dexter -f /path/to/pom.xml -a development
+
+# Gradle project (or subproject), resolving the test runtime classpath
+dexter -f /path/to/build.gradle.kts -a testRuntimeClasspath
 
 # Use a specific port, don't open browser
 dexter -p 8080 -O
@@ -160,7 +168,8 @@ In particular, `org.clojure/clojure` is hidden by default, so by default footpri
 Turn on **View Hidden** in the settings menu and the footprints (and the scale of every bar) grow to include Clojure and any other hidden libraries.
 Hiding or showing an individual library with the Hide/Show button changes footprints the same way.
 
-Sizes for Leiningen and Maven projects come from the JARs in the local Maven repository (`~/.m2`).
+Sizes for Leiningen and Maven projects come from the JARs in the local Maven repository (`~/.m2`); for Gradle projects
+they come from the files Gradle resolved for each artifact.
 
 ### Dependency Status Popups
 

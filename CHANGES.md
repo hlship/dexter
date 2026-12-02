@@ -1,5 +1,8 @@
 # 0.1 -- UNRELEASED
 
+- Gradle projects (`build.gradle` / `build.gradle.kts`) are supported, by running the project's
+  Gradle wrapper with an init script that dumps the resolved dependency graph
+
 # 0.1-beta-4 -- 1 Dec 2026
 
 - The `dexter` startup scripts check the Java version: JDK 21 or newer is required (because of
