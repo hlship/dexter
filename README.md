@@ -34,6 +34,10 @@ subproject of a multi-project build can be explored from its own directory) with
 dumps the resolved `runtimeClasspath`. Use `-a` to name a different configuration, such as `testRuntimeClasspath`.
 The JDK running Gradle must be one that the project's version of Gradle supports.
 
+Bills of materials (BOMs) and other platforms, such as `spring-modulith-bom`, are shown as artifacts, though they
+contribute no code (and so have no size). They are part of the resolved graph, and they are relevant because they
+can determine the versions of other artifacts.
+
 ## Installation
 
 ### Homebrew (OS X)
