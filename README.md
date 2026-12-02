@@ -118,6 +118,9 @@ The exact information displayed will vary depending on what information is avail
 the dependency (if it even exists). POM files are found in the local Maven repository (`~/.m2`) or in Gradle's
 module cache (under `GRADLE_USER_HOME`, default `~/.gradle`).
 
+Only the artifact's own POM is read; parent POMs are not consulted. Information a POM inherits from its parent
+(commonly the license, and sometimes the description or URL) is not shown.
+
 ## Search 
 
 ### Tabs
