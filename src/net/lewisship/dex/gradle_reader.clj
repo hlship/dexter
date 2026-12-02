@@ -1,5 +1,5 @@
 (ns net.lewisship.dex.gradle-reader
-  "Reads Gradle project dependency data by running the project's Gradle wrapper as a subprocess.
+  "Reads Gradle project dependency data by running Gradle as a subprocess.
 
   Dexter injects an init script (resources/dex/gradle-init.gradle) with `--init-script`.  The script
   registers a `dexterDependencies` task that resolves one configuration (`runtimeClasspath` by default)
@@ -7,9 +7,13 @@
   and the size of each artifact's files, as EDN.  This namespace converts that into the flat artifact
   map expected by deps/build-db.
 
-  The Gradle wrapper (gradlew, or gradlew.bat on Windows) is searched for in the project directory
-  and then its ancestors, so that a subproject of a multi-project build can be explored from its own
-  directory.  It is an error if no wrapper is found.
+  Gradle executable lookup order:
+  1. The Gradle wrapper (gradlew, or gradlew.bat on Windows) in the project directory or the nearest
+     ancestor containing one, so that a subproject of a multi-project build can be explored from its
+     own directory.
+  2. gradle on PATH.
+
+  It is an error if no Gradle executable can be found.
 
   Gradle is invoked with `-p <project-dir>`, so the project explored is the one whose directory
   contains the build file (the root project, or a subproject).
@@ -41,6 +45,16 @@
         (if (fs/exists? f)
           (str f)
           (recur (fs/parent dir)))))))
+
+(defn find-gradle
+  "Finds the Gradle executable to use: the project's wrapper (see find-wrapper), then gradle on
+  the PATH.  Returns a map with :executable (an absolute path string) and :wrapper? (true when it is the
+  wrapper), or nil."
+  [project-dir]
+  (if-let [wrapper (find-wrapper project-dir)]
+    {:executable wrapper :wrapper? true}
+    (when-let [gradle (fs/which "gradle")]
+      {:executable (str gradle) :wrapper? false})))
 
 (defn- coordinate->key
   "Converts group and name to a symbol suitable as an artifact key; the short form is used
@@ -105,18 +119,19 @@
   - :aliases - the name of the Gradle configuration to resolve (at most one; defaults to runtimeClasspath)"
   [build-file-path {:keys [aliases]}]
   (let [project-dir (-> build-file-path fs/absolutize fs/parent)
-        wrapper     (or (find-wrapper project-dir)
-                        (abort [:yellow
-                                "Cannot find " [:bold (wrapper-name)]
-                                " in " [:bold (str project-dir)]
-                                " or any parent directory"]))
+        {:keys [executable wrapper?]}
+        (or (find-gradle project-dir)
+            (abort [:yellow
+                    "Cannot find " [:bold (wrapper-name)]
+                    " in " [:bold (str project-dir)]
+                    " or any parent directory, or " [:bold "gradle"] " on PATH"]))
         _           (when (> (count aliases) 1)
                       (abort [:yellow "Gradle projects accept at most one " [:bold "--alias"]
                               " (the name of a Gradle configuration), got: " (string/join ", " aliases)]))
         config      (or (first aliases) default-configuration)
         init-script (extract-init-script)
         out-file    (str (fs/create-temp-file {:prefix "dexter-" :suffix ".edn"}))
-        cmd         [wrapper
+        cmd         [executable
                      "-p" (str project-dir)
                      "--init-script" init-script
                      ;; The init script's task reads project state as it executes
@@ -130,7 +145,9 @@
     (try
       (let [result (try
                      (apply process/shell
-                            {:dir      (str (fs/parent wrapper))
+                            {:dir      (str (if wrapper?
+                                              (fs/parent executable)
+                                              project-dir))
                              :out      :string
                              :err      :string
                              :continue true}

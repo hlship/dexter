@@ -78,6 +78,25 @@
       (finally
         (fs/delete-tree dir)))))
 
+(deftest find-gradle-prefers-wrapper-then-path
+  (let [dir     (fs/create-temp-dir {:prefix "dexter-gradle-test-"})
+        wrapper (fs/file dir (if (fs/windows?) "gradlew.bat" "gradlew"))]
+    (try
+      (with-redefs [fs/which (fn [_] (fs/path "/opt/gradle/bin/gradle"))]
+        (testing "without a wrapper, gradle on the PATH is used"
+          (is (= {:executable (str (fs/path "/opt/gradle/bin/gradle")) :wrapper? false}
+                 (reader/find-gradle dir))))
+        (testing "a wrapper is preferred"
+          (spit wrapper "")
+          (is (= {:executable (str wrapper) :wrapper? true}
+                 (reader/find-gradle dir)))))
+      (testing "no wrapper and no gradle on the PATH"
+        (fs/delete wrapper)
+        (with-redefs [fs/which (constantly nil)]
+          (is (nil? (reader/find-gradle dir)))))
+      (finally
+        (fs/delete-tree dir)))))
+
 (deftest find-wrapper-searches-ancestors
   (let [dir     (fs/create-temp-dir {:prefix "dexter-gradle-test-"})
         sub     (fs/file dir "sub" "project")

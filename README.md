@@ -27,11 +27,11 @@ Mousing over a dependency arrow expands it and, for non-exact matches, displays 
 | **Babashka** (`bb.edn`) | ✅ Supported |
 | **Leiningen** (`project.clj`) | ✅ Supported |
 | **Maven** (`pom.xml`) | ✅ Supported |
-| **Gradle** (`build.gradle`, `build.gradle.kts`) | ✅ Supported (requires the Gradle wrapper, `gradlew`) |
+| **Gradle** (`build.gradle`, `build.gradle.kts`) | ✅ Supported |
 
-For Gradle, Dexter runs the project's Gradle wrapper (found in the project directory or any parent directory, so a
-subproject of a multi-project build can be explored from its own directory) with an init script that
-dumps the resolved `runtimeClasspath`. Use `-a` to name a different configuration, such as `testRuntimeClasspath`.
+For Gradle, Dexter runs the project's Gradle wrapper (`gradlew`, found in the project directory or any parent
+directory, so a subproject of a multi-project build can be explored from its own directory), or `gradle` on the
+`PATH` if there is no wrapper, with an init script that dumps the resolved `runtimeClasspath`. Use `-a` to name a different configuration, such as `testRuntimeClasspath`.
 The JDK running Gradle must be one that the project's version of Gradle supports.
 
 Bills of materials (BOMs) and other platforms, such as `spring-modulith-bom`, are shown as artifacts, though they

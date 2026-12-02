@@ -1,7 +1,8 @@
 # 0.1 -- UNRELEASED
 
 - Gradle projects (`build.gradle` / `build.gradle.kts`) are supported, by running the project's
-  Gradle wrapper with an init script that dumps the resolved dependency graph
+  Gradle wrapper (or `gradle` on the `PATH`, if there is no wrapper) with an init script that
+  dumps the resolved dependency graph
 
 - The properties panel finds POM metadata (description, licenses, JAR size) in Gradle's module
   cache as well as in `~/.m2`
