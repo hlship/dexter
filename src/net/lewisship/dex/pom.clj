@@ -1,47 +1,76 @@
 (ns net.lewisship.dex.pom
   "Reads metadata (description, homepage URL) from Maven POM files
-  in the local repository (~/.m2/repository).
+  in the local Maven repository (~/.m2/repository) or, failing that, Gradle's
+  module cache (~/.gradle/caches/modules-2/files-2.1).
 
-  POM files are located by convention:
+  In the Maven repository, files are located by convention:
     ~/.m2/repository/{group-path}/{artifact}/{version}/{artifact}-{version}.pom
 
-  where group-path replaces dots with directory separators."
+  where group-path replaces dots with directory separators.
+
+  Gradle's cache is laid out as:
+    {group}/{artifact}/{version}/{sha1}/{artifact}-{version}.pom
+
+  where the group keeps its dots, and each file (the POM, the JAR) is in a directory
+  named for its own SHA-1, so they are not next to each other."
   (:require [clj-commons.humanize :as humanize]
             [clojure.java.io :as io]
             [clojure.string :as string]
-            [clojure.xml :as xml]))
+            [clojure.xml :as xml])
+  (:import (java.io File)))
 
 (def ^:private m2-repo
   "Default local Maven repository path."
   (io/file (System/getProperty "user.home") ".m2" "repository"))
 
-(defn- pom-file
-  "Returns the File for a POM given a Maven-style artifact key (symbol)
-  and version string. The artifact key uses the `group/artifact` convention;
-  when group equals artifact, the key may be just `artifact`."
-  [artifact-key version]
-  (let [s     (str artifact-key)
-        slash (string/index-of s "/")
-        group (if slash (subs s 0 slash) s)
-        artifact (if slash (subs s (inc slash)) s)
-        group-path (string/replace group "." "/")]
-    (io/file m2-repo group-path artifact version
-             (str artifact "-" version ".pom"))))
+(def ^:private gradle-cache
+  "Gradle's module cache, under GRADLE_USER_HOME (default ~/.gradle)."
+  (io/file (or (not-empty (System/getenv "GRADLE_USER_HOME"))
+               (io/file (System/getProperty "user.home") ".gradle"))
+           "caches" "modules-2" "files-2.1"))
 
-(defn- jar-file
-  "Returns the File for the JAR adjacent to a POM file."
-  [pom]
-  (let [n (.getName pom)]
-    (io/file (.getParentFile pom)
-             (string/replace n #"\.pom$" ".jar"))))
+(defn- coordinates
+  "Splits a Maven-style artifact key (symbol) into [group artifact].
+  The artifact key uses the `group/artifact` convention;
+  when group equals artifact, the key may be just `artifact`."
+  [artifact-key]
+  (let [s     (str artifact-key)
+        slash (string/index-of s "/")]
+    (if slash
+      [(subs s 0 slash) (subs s (inc slash))]
+      [s s])))
+
+(defn- m2-file
+  ^File [artifact-key version extension]
+  (let [[group artifact] (coordinates artifact-key)]
+    (io/file m2-repo (string/replace group "." "/") artifact version
+             (str artifact "-" version "." extension))))
+
+(defn- gradle-file
+  "Finds the file in Gradle's cache; the file is in a directory named for its hash, so
+  every hash directory is searched."
+  ^File [artifact-key version extension]
+  (let [[group artifact] (coordinates artifact-key)
+        file-name (str artifact "-" version "." extension)]
+    (->> (.listFiles (io/file gradle-cache group artifact version))
+         (map #(io/file % file-name))
+         (filter #(.isFile ^File %))
+         first)))
+
+(defn- find-file
+  "Finds the file with the given extension (\"pom\" or \"jar\") for the artifact, first in
+  the local Maven repository, then in Gradle's cache.  Returns a File, or nil."
+  ^File [artifact-key version extension]
+  (let [m2 (m2-file artifact-key version extension)]
+    (if (.isFile m2)
+      m2
+      (gradle-file artifact-key version extension))))
 
 (defn jar-size
   "Returns the size in bytes of the JAR for the given Maven-style artifact key
-  and version in the local repository (~/.m2/repository), or nil if it isn't there."
+  and version in the local Maven repository or Gradle cache, or nil if it isn't there."
   [artifact-key version]
-  (let [jar (jar-file (pom-file artifact-key version))]
-    (when (.isFile jar)
-      (.length jar))))
+  (some-> (find-file artifact-key version "jar") .length))
 
 (defn- child-text
   "Returns the text content of the first child element with the given tag,
@@ -87,14 +116,13 @@
   Returns nil entirely if the POM file does not exist or cannot be parsed."
   [artifact-key version]
   (try
-    (let [f (pom-file artifact-key version)]
-      (when (.exists f)
-        (let [{:keys [fields licenses]} (parse-pom f)
-              jar (jar-file f)]
-          (cond-> {:description (:description fields)
-                   :url         (:url fields)
-                   :licenses    licenses}
-            (.exists jar)
-            (assoc :jar-size (humanize/filesize (.length jar)))))))
+    (when-let [f (find-file artifact-key version "pom")]
+      (let [{:keys [fields licenses]} (parse-pom f)
+            jar (find-file artifact-key version "jar")]
+        (cond-> {:description (:description fields)
+                 :url         (:url fields)
+                 :licenses    licenses}
+          jar
+          (assoc :jar-size (humanize/filesize (.length jar))))))
     (catch Exception _
       nil)))

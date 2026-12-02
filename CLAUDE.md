@@ -23,6 +23,7 @@ Interactive browser-based tool for exploring JVM dependency graphs. Resolves dep
 | `dex.deps-reader` | Reads `deps.edn` via `tools.deps`, walks trace tree to produce flat artifact map; `read-bb-deps` reads Babashka `bb.edn` the same way (no aliases) |
 | `dex.lein-reader` | Reads `project.clj` via leiningen-core APIs, resolves per-artifact deps via Aether |
 | `dex.maven-reader` | Reads `pom.xml` by running `mvn dependency:tree` as a subprocess and parsing the text tree output |
+| `dex.gradle-reader` | Reads a Gradle project by running its `gradlew` (found in the project dir or an ancestor, else `gradle` on PATH) with `resources/dex/gradle-init.gradle`, which writes the resolved `runtimeClasspath` graph (requested versions, project deps, file sizes) as EDN; `-a` names a different configuration; BOMs/platforms are deliberately kept as (size-less) artifacts since they can influence other versions |
 | `dex.layout` | Computes three-column layout (every box; the side columns scroll natively), connection graph, version match colors, box annotations |
 | `dex.views` | Hiccup rendering — toolbar, columns, boxes, search, arrow connection JSON |
 | `dex.service` | HTTP lifecycle — routes, Hyper handler, `start!`/`stop!`; db passed as option, seeded into Hyper app-state |
@@ -34,7 +35,7 @@ Interactive browser-based tool for exploring JVM dependency graphs. Resolves dep
 ```clojure
 {artifact-key -> {:version string, :label string?, :size bytes?, :deps {artifact-key -> {:version string}}}}
 ```
-Special key `'ROOT` represents the project itself. For a `:local/root` dependency (e.g. in a Polylith project), `:version` is its path, relative to the project directory when that is shorter than the absolute path (`deps-reader/display-path`), so box version lines can be long; `render-box` truncates them with the full text as a tooltip. `:size` is the artifact's size on disk in bytes (readers add it when known): from the tools.deps basis classpath for `deps.edn`/`bb.edn`, from the JAR in `~/.m2` for Leiningen and Maven. For `ROOT` it is the total size of the project's own classpath directories.
+Special key `'ROOT` represents the project itself. For a `:local/root` dependency (e.g. in a Polylith project), `:version` is its path, relative to the project directory when that is shorter than the absolute path (`deps-reader/display-path`), so box version lines can be long; `render-box` truncates them with the full text as a tooltip. `:size` is the artifact's size on disk in bytes (readers add it when known): from the tools.deps basis classpath for `deps.edn`/`bb.edn`, from the JAR in `~/.m2` for Leiningen and Maven, from the files Gradle resolved for Gradle. (The properties panel's description, licenses and JAR size come from `dex.pom`, which finds the POM in `~/.m2`, then in Gradle's cache under `GRADLE_USER_HOME`; only the artifact's own POM is read, so values inherited from a parent POM, typically the license, are not shown.) For `ROOT` it is the total size of the project's own classpath directories.
 
 **Database** (output of `deps/build-db`):
 ```clojure

@@ -14,7 +14,9 @@
   [["deps.edn" 'net.lewisship.dex.deps-reader/read-deps]
    ["bb.edn" 'net.lewisship.dex.deps-reader/read-bb-deps]
    ["project.clj" 'net.lewisship.dex.lein-reader/read-deps]
-   ["pom.xml" 'net.lewisship.dex.maven-reader/read-deps]])
+   ["pom.xml" 'net.lewisship.dex.maven-reader/read-deps]
+   ["build.gradle.kts" 'net.lewisship.dex.gradle-reader/read-deps]
+   ["build.gradle" 'net.lewisship.dex.gradle-reader/read-deps]])
 
 (defn- invoke [reader-sym file opts]
   (when (fs/exists? file)
@@ -39,7 +41,8 @@
   The dependencies, relationships, and versions are analyzed and a browser is launched
   to allow interactive exploration of the dependency hierarchy.
   
-  Normally, will find the correct dependency file (deps.edn, bb.edn, project.clj, etc.) in the
+  Normally, will find the correct dependency file (deps.edn, bb.edn, project.clj, pom.xml,
+  build.gradle[.kts]) in the
   current directory, though the --file option can override this."
   [port ["-p" "--port NUMBER" "Port to use for web server"
          :parse-fn parse-long

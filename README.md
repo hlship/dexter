@@ -27,7 +27,16 @@ Mousing over a dependency arrow expands it and, for non-exact matches, displays 
 | **Babashka** (`bb.edn`) | ✅ Supported |
 | **Leiningen** (`project.clj`) | ✅ Supported |
 | **Maven** (`pom.xml`) | ✅ Supported |
-| **Gradle** (`build.gradle`) | 🔜 Planned |
+| **Gradle** (`build.gradle`, `build.gradle.kts`) | ✅ Supported |
+
+For Gradle, Dexter runs the project's Gradle wrapper (`gradlew`, found in the project directory or any parent
+directory, so a subproject of a multi-project build can be explored from its own directory), or `gradle` on the
+`PATH` if there is no wrapper, with an init script that dumps the resolved `runtimeClasspath`. Use `-a` to name a different configuration, such as `testRuntimeClasspath`.
+The JDK running Gradle must be one that the project's version of Gradle supports.
+
+Bills of materials (BOMs) and other platforms, such as `spring-modulith-bom`, are shown as artifacts, though they
+contribute no code (and so have no size). They are part of the resolved graph, and they are relevant because they
+can determine the versions of other artifacts.
 
 ## Installation
 
@@ -87,6 +96,9 @@ dexter -f /path/to/project.clj -a dev -a test
 # Maven project with a specific profile
 dexter -f /path/to/pom.xml -a development
 
+# Gradle project (or subproject), resolving the test runtime classpath
+dexter -f /path/to/build.gradle.kts -a testRuntimeClasspath
+
 # Use a specific port, don't open browser
 dexter -p 8080 -O
 ```
@@ -107,7 +119,11 @@ The properties panel is always visible on the right side of the display, showing
 It also breaks down the artifact's dependencies and dependants by version-match category.
 
 The exact information displayed will vary depending on what information is available in the Maven POM file for
-the dependency (if it even exists).
+the dependency (if it even exists). POM files are found in the local Maven repository (`~/.m2`) or in Gradle's
+module cache (under `GRADLE_USER_HOME`, default `~/.gradle`).
+
+Only the artifact's own POM is read; parent POMs are not consulted. Information a POM inherits from its parent
+(commonly the license, and sometimes the description or URL) is not shown.
 
 ## Search 
 
@@ -160,7 +176,8 @@ In particular, `org.clojure/clojure` is hidden by default, so by default footpri
 Turn on **View Hidden** in the settings menu and the footprints (and the scale of every bar) grow to include Clojure and any other hidden libraries.
 Hiding or showing an individual library with the Hide/Show button changes footprints the same way.
 
-Sizes for Leiningen and Maven projects come from the JARs in the local Maven repository (`~/.m2`).
+Sizes for Leiningen and Maven projects come from the JARs in the local Maven repository (`~/.m2`); for Gradle projects
+they come from the files Gradle resolved for each artifact.
 
 ### Dependency Status Popups
 
