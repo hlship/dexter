@@ -3,6 +3,9 @@
 - Gradle projects (`build.gradle` / `build.gradle.kts`) are supported, by running the project's
   Gradle wrapper with an init script that dumps the resolved dependency graph
 
+- The properties panel finds POM metadata (description, licenses, JAR size) in Gradle's module
+  cache as well as in `~/.m2`
+
 # 0.1-beta-4 -- 1 Dec 2026
 
 - The `dexter` startup scripts check the Java version: JDK 21 or newer is required (because of

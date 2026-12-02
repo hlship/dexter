@@ -115,7 +115,8 @@ The properties panel is always visible on the right side of the display, showing
 It also breaks down the artifact's dependencies and dependants by version-match category.
 
 The exact information displayed will vary depending on what information is available in the Maven POM file for
-the dependency (if it even exists).
+the dependency (if it even exists). POM files are found in the local Maven repository (`~/.m2`) or in Gradle's
+module cache (under `GRADLE_USER_HOME`, default `~/.gradle`).
 
 ## Search 
 
