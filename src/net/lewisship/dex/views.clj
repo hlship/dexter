@@ -179,15 +179,23 @@
   artifact's own size. Both use the same scale, the largest footprint in the
   database, so bars are comparable between artifacts.
 
+  When `selected?` is true, a more saturated palette is used, so the bar
+  stands out against the selected box's blue background.
+
   Returns nil when sizes are unknown."
-  [{:keys [size footprint max-footprint]}]
-  (when (and footprint max-footprint (pos? max-footprint))
-    [:div {:class "relative h-1.5 w-full rounded-full bg-slate-100 overflow-hidden"
-           :title (size-description size footprint)}
-     [:div {:class "absolute inset-y-0 left-0 bg-sky-300"
-            :style (percent-width footprint max-footprint)}]
-     [:div {:class "absolute inset-y-0 left-0 bg-sky-600"
-            :style (percent-width (or size 0) max-footprint)}]]))
+  ([box]
+   (render-size-bar box false))
+  ([{:keys [size footprint max-footprint]} selected?]
+   (when (and footprint max-footprint (pos? max-footprint))
+     [:div {:class (str "relative h-1.5 w-full rounded-full overflow-hidden "
+                        (if selected? "bg-blue-200" "bg-slate-100"))
+            :title (size-description size footprint)}
+      [:div {:class (str "absolute inset-y-0 left-0 "
+                         (if selected? "bg-indigo-400" "bg-sky-300"))
+             :style (percent-width footprint max-footprint)}]
+      [:div {:class (str "absolute inset-y-0 left-0 "
+                         (if selected? "bg-indigo-800" "bg-sky-600"))
+             :style (percent-width (or size 0) max-footprint)}]])))
 
 ;; --- Box Rendering ---
 
@@ -219,7 +227,7 @@
     ;; The "version" of a local dependency is a path, which may be long: clip it
     ;; to the box (the full text is in the tooltip), as for the name.
     [:div {:class "text-xs text-slate-500 truncate" :title version} version]
-    (when-let [bar (render-size-bar box)]
+    (when-let [bar (render-size-bar box selected?)]
       [:div {:class "mt-1.5"} bar])]])
 
 (def ^:private long-list-threshold
