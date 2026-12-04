@@ -6,6 +6,7 @@
             [net.lewisship.dex.deps :as deps]
             [net.lewisship.dex.deps-reader :as deps-reader]
             [net.lewisship.dex.maven-reader :as maven-reader]
+            [net.lewisship.dex.npm-reader :as npm-reader]
             [net.lewisship.dex.service :as service]))
 
 ;; Holds the current dependency data for REPL convenience.
@@ -41,6 +42,21 @@
 
   (reset! *dependency-data
           (maven-reader/read-deps (fs/file "../spring-petclinic/pom.xml") nil))
+
+  ;; An npm project, read from its package-lock.json. The test fixture has duplicated
+  ;; packages (lodash@3.10.1 and lodash@4.17.21, semver@6.3.1 and semver@7.5.4), a scoped
+  ;; package, and a cycle; it has no node_modules, so there are no sizes.
+  (reset! *dependency-data
+          (npm-reader/read-deps (fs/file "test-resources/dex/npm/package.json")
+                                {:aliases ["dev" "peer"]}))
+
+  ;; Or this project's own (UI-only) package.json, which has node_modules installed
+  (reset! *dependency-data
+          (npm-reader/read-deps (fs/file "package.json") {:aliases ["dev"]}))
+
+  (reset! *dependency-data
+          (npm-reader/read-deps (fs/file "../../dialog/dialog-ide/package.json") {:aliases ["dev"]}))
+
 
   ;; --- Server lifecycle ---
 

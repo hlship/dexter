@@ -4,7 +4,7 @@
 
 - **Never commit without explicit approval.** After making changes, describe what was done and let the user verify before committing. Only commit when the user says "commit".
 
-Interactive browser-based tool for exploring JVM dependency graphs. Resolves dependencies from `deps.edn` or `bb.edn` (via tools.deps), `pom.xml` (via Maven), or `project.clj` (via leiningen-core APIs), then renders a three-column graph with navigable artifact boxes and SVG connection arrows.
+Interactive browser-based tool for exploring JVM and Node dependency graphs. Resolves dependencies from `deps.edn` or `bb.edn` (via tools.deps), `pom.xml` (via Maven), `project.clj` (via leiningen-core APIs), `build.gradle[.kts]` (via Gradle), or `package.json` (via `package-lock.json`), then renders a three-column graph with navigable artifact boxes and SVG connection arrows.
 
 ## Architecture
 
@@ -19,11 +19,13 @@ Interactive browser-based tool for exploring JVM dependency graphs. Resolves dep
 | Namespace | Role |
 |---|---|
 | `dex.deps` | Core data model — `build-db` indexes artifacts with labels, dependants, and label search index |
-| `dex.size` | Measures classpath entries (`path-size`, `paths-size`) and formats sizes |
+| `dex.size` | Measures classpath entries (`path-size`, `paths-size`, `directory-size`) and formats sizes |
 | `dex.deps-reader` | Reads `deps.edn` via `tools.deps`, walks trace tree to produce flat artifact map; `read-bb-deps` reads Babashka `bb.edn` the same way (no aliases) |
 | `dex.lein-reader` | Reads `project.clj` via leiningen-core APIs, resolves per-artifact deps via Aether |
 | `dex.maven-reader` | Reads `pom.xml` by running `mvn dependency:tree` as a subprocess and parsing the text tree output |
 | `dex.gradle-reader` | Reads a Gradle project by running its `gradlew` (found in the project dir or an ancestor, else `gradle` on PATH) with `resources/dex/gradle-init.gradle`, which writes the resolved `runtimeClasspath` graph (requested versions, project deps, file sizes) as EDN; `-a` names a different configuration; BOMs/platforms are deliberately kept as (size-less) artifacts since they can influence other versions |
+| `dex.npm-reader` | Reads `package.json` by parsing the sibling `package-lock.json` (v2/v3; no `npm` subprocess). Resolves each dependency the way Node does (nearest enclosing `node_modules`), so one package may be installed at several versions: such a package gets a key per version (`lodash@3.10.1`, `lodash@4.17.21`; a single version is just `lodash`), while `:version` stays the plain version. Edge `:version`s are the requested semver ranges. Adds optional `:link` (`{:title :label :url}`, shown in the properties panel) and `:metadata` (`{:description :url :licenses}`) to artifacts; `-a dev`/`-a peer` add the project's devDependencies/peerDependencies. Sizes/descriptions come from `node_modules` when present. Note: symbols containing `@` can't be written as Clojure literals (`@` terminates a token), so build them with `symbol` |
+| `dex.semver` | npm semver ranges (`satisfies?`, `range-spec?`); used by `layout/version-match` so a resolved version satisfying a requested range is `:exact` and one that doesn't is `:incompatible`. Plain versions (Maven etc.) are never treated as ranges |
 | `dex.layout` | Computes three-column layout (every box; the side columns scroll natively), connection graph, version match colors, box annotations |
 | `dex.views` | Hiccup rendering — toolbar, columns, boxes, search, arrow connection JSON |
 | `dex.service` | HTTP lifecycle — routes, Hyper handler, `start!`/`stop!`; db passed as option, seeded into Hyper app-state |

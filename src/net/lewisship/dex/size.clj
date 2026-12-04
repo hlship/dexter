@@ -19,6 +19,19 @@
                             (reduce + 0))
       :else 0)))
 
+(defn directory-size
+  "Total size in bytes of the regular files under a directory, skipping any entry directly in
+  the directory whose name is in the `exclude` set (e.g., #{\"node_modules\"}).
+  Returns 0 when the path is not a directory."
+  [path exclude]
+  (let [^File dir (fs/file path)]
+    (if (.isDirectory dir)
+      (transduce (comp (remove #(contains? exclude (.getName ^File %)))
+                       (map path-size))
+                 + 0
+                 (or (.listFiles dir) []))
+      0)))
+
 (defn paths-size
   "Total size in bytes of a collection of classpath entries, or nil if none exist."
   [paths]

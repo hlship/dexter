@@ -38,3 +38,33 @@
     (is (= 0 (:total left)) "ROOT has no dependants")
     (is (= [] (:boxes left)))
     (is (= 3 (:total right)))))
+
+(deftest version-match-versions
+  (testing "plain versions"
+    (is (= :exact (layout/version-match "1.2.3" "1.2.3")))
+    (is (= :compatible (layout/version-match "1.2.3" "1.9.0")))
+    (is (= :incompatible (layout/version-match "1.2.3" "2.0.0")))
+    (is (= :compatible (layout/version-match "0.2.3" "0.2.9")))
+    (is (= :incompatible (layout/version-match "0.2.3" "0.3.0")))
+    (is (= :compatible (layout/version-match "1.2" "1.5.0")))
+    (is (= :incompatible (layout/version-match "1.2" "2.0.0"))))
+  (testing "unknown"
+    (is (= :unknown (layout/version-match nil "1.0.0")))
+    (is (= :unknown (layout/version-match "abcdef1" "1.0.0")))
+    (is (= :unknown (layout/version-match "latest" "1.0.0")))
+    (is (= :unknown (layout/version-match "file:../foo" "1.0.0")))))
+
+(deftest version-match-semver-ranges
+  (testing "a satisfied range is exact"
+    (is (= :exact (layout/version-match "^1.2.0" "1.9.3")))
+    (is (= :exact (layout/version-match "~1.2.0" "1.2.7")))
+    (is (= :exact (layout/version-match ">=1 <3" "2.4.0")))
+    (is (= :exact (layout/version-match "^1.0.0 || ^2.0.0" "2.1.0")))
+    (is (= :exact (layout/version-match "*" "5.0.0"))))
+  (testing "an unsatisfied range is incompatible"
+    (is (= :incompatible (layout/version-match "^1.2.0" "2.0.0")))
+    (is (= :incompatible (layout/version-match "^1.2.0" "1.1.0")))
+    (is (= :incompatible (layout/version-match "~1.2.0" "1.3.0"))))
+  (testing "a range with an unparseable resolved version is unknown"
+    (is (= :unknown (layout/version-match "^1.2.0" "unknown")))
+    (is (= :unknown (layout/version-match "^1.2.0" nil)))))
