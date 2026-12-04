@@ -520,6 +520,29 @@
      [:div {:class (str "text-sm " (match-text-classes match))}
       (str n " " (string/lower-case (match-labels match)))])])
 
+(defn- repository-link
+  "The link to the artifact's page in its package repository, as {:title :label :url}."
+  [name version]
+  (let [[group artifact] (string/split name #"/" 2)]
+    {:title "Maven Repository"
+     :label "mvnrepository.com"
+     :url   (str "https://mvnrepository.com/artifact/" group "/" (or artifact group) "/" version)}))
+
+(defn- artifact-details
+  "Descriptive details of an artifact for the properties panel: :description, :url, :licenses,
+  :jar-size, and :link (see repository-link).
+
+  A reader may supply :metadata and :link with the artifact (npm does); otherwise the
+  artifact is assumed to be a Maven artifact, described by its POM in the local repository."
+  [db key name version]
+  (let [{:keys [metadata link]} (deps/artifact-info db key)]
+    (if (or metadata link)
+      (cond-> (or metadata {})
+        link (assoc :link link))
+      (let [{:keys [description url] :as pom-metadata} (pom/pom-metadata key version)]
+        (cond-> pom-metadata
+          (or description url) (assoc :link (repository-link name version)))))))
+
 (defn- render-properties-panel
   "Renders an overlay panel on the right side of the dep-viewer showing
   details for the currently selected artifact: full name, version, and
@@ -533,7 +556,7 @@
         dependencies (deps/dependencies db key)
         dependants (deps/dependants db key)
         has-tab? (contains? tab-roots key)
-        {:keys [description url jar-size licenses]} (pom/pom-metadata key version)]
+        {:keys [description url jar-size licenses link]} (artifact-details db key name version)]
     [:div {:class "w-80 shrink-0 bg-white border-l border-slate-200
                    flex flex-col overflow-hidden"}
      ;; Header
@@ -609,19 +632,16 @@
               :target "_blank"
               :rel "noopener noreferrer"}
           url]])
-      ;; Maven Repository link
-      (when (or description url)
-        (let [[group artifact] (string/split name #"/" 2)
-              mvn-url (str "https://mvnrepository.com/artifact/"
-                           group "/" (or artifact group) "/" version)]
-          [:div
-           [:div {:class "text-xs font-medium text-slate-400 uppercase tracking-wide mb-1"}
-            "Maven Repository"]
-           [:a {:class "text-sm text-blue-600 hover:text-blue-800 hover:underline"
-                :href mvn-url
-                :target "_blank"
-                :rel "noopener noreferrer"}
-            "mvnrepository.com"]]))
+      ;; Link to the package repository (Maven Repository, npm)
+      (when link
+        [:div
+         [:div {:class "text-xs font-medium text-slate-400 uppercase tracking-wide mb-1"}
+          (:title link)]
+         [:a {:class "text-sm text-blue-600 hover:text-blue-800 hover:underline"
+              :href (:url link)
+              :target "_blank"
+              :rel "noopener noreferrer"}
+          (:label link)]])
       ;; Action buttons row
       [:div {:class "flex gap-2"}
        ;; Open in new tab

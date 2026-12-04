@@ -8,6 +8,7 @@
   - Connections between all visible artifacts that have dependency relationships,
     tagged with version info and connection type."
   (:require [net.lewisship.dex.deps :as deps]
+            [net.lewisship.dex.semver :as semver]
             [version-clj.core :as ver]))
 
 (def default-hidden-libs
@@ -43,14 +44,20 @@
   "Classifies the compatibility between a requested and resolved version.
 
   Returns a keyword:
-  - :exact        - versions are identical strings
+  - :exact        - versions are identical strings, or the requested version is a semver
+                    range (^1.2.0, ~1.2, >=1 <3) that the resolved version satisfies
   - :compatible   - same major version (1.x+) or same major.minor (0.x)
-  - :incompatible - different major version (1.x+) or different major.minor (0.x)
+  - :incompatible - different major version (1.x+) or different major.minor (0.x), or
+                    a semver range that the resolved version does not satisfy
   - :unknown      - git SHA, local path, or unparseable versions"
   [requested resolved]
   (cond
     (= requested resolved)
     :exact
+
+    ;; A range (npm) states what is acceptable, so satisfying it is a match, not merely compatible
+    (and requested resolved (semver/range-spec? requested) (some? (semver/satisfies? resolved requested)))
+    (if (semver/satisfies? resolved requested) :exact :incompatible)
 
     (or (nil? requested) (nil? resolved)
         (git-sha? requested) (git-sha? resolved)

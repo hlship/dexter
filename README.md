@@ -1,6 +1,6 @@
 # Dexter — Dependency Explorer
 
-Dexter is an interactive, browser-based tool for visualizing and exploring the artifact dependency graph of JVM projects.
+Dexter is an interactive, browser-based tool for visualizing and exploring the artifact dependency graph of JVM and Node (npm) projects.
 
 Even trivial projects accumulate dozens—sometimes hundreds—of transitive dependencies, making it impossible to produce a meaningful static graph or to easily diagnose version conflicts buried deep in the tree. Dexter addresses this by letting you navigate the dependency hierarchy interactively: select any artifact to see what depends on it (dependants) and what it depends on (dependencies), with version mismatches highlighted at a glance.
 
@@ -28,6 +28,7 @@ Mousing over a dependency arrow expands it and, for non-exact matches, displays 
 | **Leiningen** (`project.clj`) | ✅ Supported |
 | **Maven** (`pom.xml`) | ✅ Supported |
 | **Gradle** (`build.gradle`, `build.gradle.kts`) | ✅ Supported |
+| **npm** (`package.json`) | ✅ Supported |
 
 For Gradle, Dexter runs the project's Gradle wrapper (`gradlew`, found in the project directory or any parent
 directory, so a subproject of a multi-project build can be explored from its own directory), or `gradle` on the
@@ -37,6 +38,27 @@ The JDK running Gradle must be one that the project's version of Gradle supports
 Bills of materials (BOMs) and other platforms, such as `spring-modulith-bom`, are shown as artifacts, though they
 contribute no code (and so have no size). They are part of the resolved graph, and they are relevant because they
 can determine the versions of other artifacts.
+
+### npm
+
+For npm, Dexter reads the `package-lock.json` next to the `package.json` (lockfile version 2 or 3, as written by
+npm 7 or later; create one with `npm install --package-lock-only`). It does not run `npm`, and works whether or not
+`npm install` has been run, though package sizes and descriptions are only available when `node_modules` is present.
+`package.json` is checked last, so a Clojure or Java project that also has a `package.json` (for tooling) is still
+read as a Clojure or Java project; use `-f` to choose the `package.json`.
+
+npm can install several versions of one package. Each dependency is resolved the way Node would resolve it (the
+nearest `node_modules` directory, working outward), so each installed version is its own artifact. A package
+installed at only one version is shown by its name (`lodash`); when several versions are installed each is shown with
+its version (`lodash@3.10.1`, `lodash@4.17.21`), so you can see which packages depend on which copy.
+
+Dependencies request a semver range (`^4.17.0`) rather than a version, and the arrow shows that range. An arrow is
+black when the installed version satisfies the range, and red when it does not (as can happen with overrides).
+Ranges that aren't semver (git URLs, `file:` paths, tags like `latest`) are yellow.
+
+Use `-a dev` to include the project's `devDependencies` and `-a peer` to include its `peerDependencies`. (Peer
+dependencies of installed packages are always included, as npm installs them.) Optional dependencies that were not
+installed on this platform are not shown. yarn, pnpm, and npm workspaces are not supported.
 
 ## Installation
 
@@ -99,6 +121,9 @@ dexter -f /path/to/pom.xml -a development
 # Gradle project (or subproject), resolving the test runtime classpath
 dexter -f /path/to/build.gradle.kts -a testRuntimeClasspath
 
+# npm project, including its devDependencies
+dexter -f /path/to/package.json -a dev
+
 # Use a specific port, don't open browser
 dexter -p 8080 -O
 ```
@@ -145,9 +170,9 @@ Arrows represent dependency relationships. Their color indicates whether the ver
 
 | Color       | Meaning                                                       |
 |-------------|---------------------------------------------------------------|
-| **Black**   | Exact match — requested version equals resolved version       |
+| **Black**   | Exact match — requested version equals resolved version (npm: resolved version satisfies the requested range) |
 | **Green**   | Compatible — same major version (or same major.minor for 0.x) |
-| **Red**     | Incompatible — different major version                        |
+| **Red**     | Incompatible — different major version (npm: resolved version does not satisfy the requested range) |
 | **Yellow**  | Unparseable version, or a Git coordinate, or a local root     |
 
 Hover over any arrow to highlight it and see the requested version.
@@ -177,7 +202,8 @@ Turn on **View Hidden** in the settings menu and the footprints (and the scale o
 Hiding or showing an individual library with the Hide/Show button changes footprints the same way.
 
 Sizes for Leiningen and Maven projects come from the JARs in the local Maven repository (`~/.m2`); for Gradle projects
-they come from the files Gradle resolved for each artifact.
+they come from the files Gradle resolved for each artifact; for npm projects they come from each package's directory
+in `node_modules` (not counting packages nested inside it, which are separate artifacts).
 
 ### Dependency Status Popups
 

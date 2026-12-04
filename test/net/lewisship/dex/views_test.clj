@@ -1,9 +1,12 @@
 (ns net.lewisship.dex.views-test
   (:require [cheshire.core :as json]
             [clojure.test :refer [deftest is testing]]
+            [net.lewisship.dex.deps :as deps]
             [net.lewisship.dex.views :as views]))
 
 (def ^:private connections->json #'views/connections->json)
+
+(def ^:private artifact-details #'views/artifact-details)
 
 (def ^:private connection
   {:from 'a/a :to 'b/b
@@ -39,3 +42,22 @@
     (testing "an unchanged view produces an unchanged value, so nothing is redrawn needlessly"
       (is (= (value-for "box-a/a" 0)
              (value-for "box-a/a" 0))))))
+
+(deftest artifact-details-prefer-reader-supplied-metadata
+  (let [link {:title "npm" :label "npmjs.com" :url "https://www.npmjs.com/package/left-pad/v/1.3.0"}
+        db   (deps/build-db {'ROOT     {:version "1" :deps {'left-pad {:version "^1.0.0"}}}
+                             'left-pad {:version  "1.3.0"
+                                        :link     link
+                                        :metadata {:description "Pads strings"
+                                                   :licenses    [{:name "WTFPL"}]}}
+                             'no-meta  {:version "1.0.0"}})]
+    (testing "metadata and link supplied by the reader are used as-is"
+      (is (= {:description "Pads strings"
+              :licenses    [{:name "WTFPL"}]
+              :link        link}
+             (artifact-details db 'left-pad "left-pad" "1.3.0"))))
+    (testing "a link alone is enough"
+      (let [db' (deps/build-db {'ROOT {:version "1"} 'x {:version "1" :link link}})]
+        (is (= {:link link} (artifact-details db' 'x "x" "1")))))
+    (testing "artifacts without metadata fall back to the local Maven repository, which has no entry here"
+      (is (nil? (:link (artifact-details db 'no-meta "no-meta" "1.0.0")))))))

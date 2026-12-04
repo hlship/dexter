@@ -16,7 +16,9 @@
    ["project.clj" 'net.lewisship.dex.lein-reader/read-deps]
    ["pom.xml" 'net.lewisship.dex.maven-reader/read-deps]
    ["build.gradle.kts" 'net.lewisship.dex.gradle-reader/read-deps]
-   ["build.gradle" 'net.lewisship.dex.gradle-reader/read-deps]])
+   ["build.gradle" 'net.lewisship.dex.gradle-reader/read-deps]
+   ;; Last, so a Node tooling package.json never shadows a Clojure or Java project
+   ["package.json" 'net.lewisship.dex.npm-reader/read-deps]])
 
 (defn- invoke [reader-sym file opts]
   (when (fs/exists? file)
@@ -37,13 +39,16 @@
             readers))))
 
 (defcommand -main
-  "Dexter is used to explore the dependency graph of a Clojure (or JVM) based project.
+  "Dexter is used to explore the dependency graph of a Clojure, JVM, or Node (npm) based project.
   The dependencies, relationships, and versions are analyzed and a browser is launched
   to allow interactive exploration of the dependency hierarchy.
   
   Normally, will find the correct dependency file (deps.edn, bb.edn, project.clj, pom.xml,
-  build.gradle[.kts]) in the
-  current directory, though the --file option can override this."
+  build.gradle[.kts], package.json) in the
+  current directory, though the --file option can override this.
+
+  For npm projects, the installed packages are read from package-lock.json (lockfile version 2 or 3).
+  The --alias option adds dependency groups: dev (devDependencies) or peer (peerDependencies)."
   [port ["-p" "--port NUMBER" "Port to use for web server"
          :parse-fn parse-long
          :validate [some? "Not a number"

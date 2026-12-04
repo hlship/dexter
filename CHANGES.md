@@ -1,5 +1,11 @@
 # 0.1 -- UNRELEASED
 
+- Node (npm) projects are supported: Dexter reads the `package-lock.json` next to a `package.json`
+  (lockfile version 2 or 3). A package installed at several versions appears once per version
+  (`lodash@3.10.1`, `lodash@4.17.21`), and arrows show the requested semver range: black when the
+  installed version satisfies it, red when it does not. `-a dev` and `-a peer` add the project's
+  devDependencies and peerDependencies
+
 # 0.1-beta-5 -- 2 Dec 2026
 
 - Gradle projects (`build.gradle` / `build.gradle.kts`) are supported, by running the project's
